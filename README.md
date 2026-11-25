@@ -4,6 +4,8 @@
 
 Make scanned PDFs searchable on Windows. Queue PDFs or whole folders, and get back PDFs with an invisible text layer you can search, select and copy. Everything runs locally; nothing is uploaded anywhere.
 
+![Legible with five scanned PDFs processed, showing the queue on the left and output and OCR settings on the right](docs/screenshot.png)
+
 A Legible build is one self-contained folder. There is nothing else to install: no Python, Ghostscript, Tesseract or Visual C++ redistributable.
 
 ## Requirements
