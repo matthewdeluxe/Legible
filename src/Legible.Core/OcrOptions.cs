@@ -44,4 +44,8 @@ public sealed record OcrOptions
 
 public sealed record OcrResult(int PageCount, int OcrPages, int SkippedPages, int RotatedPages);
 
+/// <summary>Progress through one file. Reported once the pages to OCR are known, then after each page.
+/// Pages run in parallel, so reports can arrive slightly out of order.</summary>
+public sealed record OcrProgress(int PageCount, int PagesToOcr, int PagesDone);
+
 public sealed class OcrException(string message, Exception? inner = null) : Exception(message, inner);

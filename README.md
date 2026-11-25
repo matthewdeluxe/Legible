@@ -28,11 +28,13 @@ To share a build, zip the whole `Legible-App` folder. The recipient unzips it an
 
 ## Using the app
 
-1. **Files & output:** add PDFs (files, a folder including subfolders, or pasted paths), then choose an output folder and filename suffix. Leave the folder blank to save beside each original.
-2. **OCR settings:** choose how to treat pages that already have text, and whether to deskew and auto-rotate.
-3. Select **Run OCR**. Progress appears on the **Log & results** tab, and **Open output folder** is enabled when a file succeeds.
+1. **Add PDFs to the queue.** Drag PDFs or folders onto the window, or use **Add** for files (Ctrl+O), a folder including its subfolders, or pasted paths.
+2. **Choose the output** in the panel on the right: save next to the original with a suffix, save to a folder, or replace the original. Then choose how to treat pages that already have text, and whether to auto-rotate and deskew.
+3. Select **Run OCR** (Ctrl+Enter). Each file shows its own progress, page by page, and ends as **Done** with an **Open** button or **Failed** with the reason. The taskbar button shows overall progress, and Windows shows a notification if the batch finishes while Legible is in the background.
 
-You can also pass PDFs on the command line, for example `Legible.exe "C:\Scans\letter.pdf"`, or from a shortcut placed in the Send To menu. They are added to the queue.
+Right-click a file to show it or its OCR'd copy in File Explorer. Press Delete to remove selected files, and use **Clear** to remove finished files or everything. Running again processes only the files that aren't done. The detailed log is under **Log** at the bottom.
+
+You can also pass PDFs on the command line, for example `Legible.exe "C:\Scans\letter.pdf"`, or drop them on a Legible shortcut. They are added to the queue.
 
 ### Text handling
 

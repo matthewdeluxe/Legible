@@ -27,13 +27,20 @@ public static partial class PdfOcr
     [GeneratedRegex(@"/LegibleOCR\d+ Do")]
     private static partial Regex LayerPattern();
 
-    public static Task<OcrResult> ProcessAsync(string input, string output, OcrOptions? options = null, IProgress<string>? log = null, CancellationToken cancellationToken = default)
+    public static Task<OcrResult> ProcessAsync(string input, string output, OcrOptions? options = null, IProgress<string>? log = null, CancellationToken cancellationToken = default, IProgress<OcrProgress>? progress = null)
     {
         options ??= new OcrOptions();
-        return Task.Run(() => Process(input, output, options, log, cancellationToken), cancellationToken);
+        return Task.Run(() => Process(input, output, options, log, cancellationToken, progress), cancellationToken);
     }
 
-    public static OcrResult Process(string input, string output, OcrOptions options, IProgress<string>? log, CancellationToken ct)
+    /// <summary>Number of pages in a PDF, or null if it can't be read (for example, encrypted).</summary>
+    public static int? CountPages(string path)
+    {
+        try { using var pig = UglyToad.PdfPig.PdfDocument.Open(path); return pig.NumberOfPages; }
+        catch (Exception) { return null; }
+    }
+
+    public static OcrResult Process(string input, string output, OcrOptions options, IProgress<string>? log, CancellationToken ct, IProgress<OcrProgress>? progress = null)
     {
         var clock = Stopwatch.StartNew();
         var tessdata = options.ResolvedTessdata;
@@ -71,6 +78,7 @@ public static partial class PdfOcr
                 }
             }
             log?.Report($"{pageCount} page(s): {todo.Count} to OCR" + (skipped > 0 ? $", {skipped} skipped (already have text)" : ""));
+            progress?.Report(new OcrProgress(pageCount, todo.Count, 0));
 
             var temp = Directory.CreateTempSubdirectory("legible-");
             try
@@ -89,7 +97,9 @@ public static partial class PdfOcr
                             catch (Exception ex) when (ex is not OperationCanceledException) { throw new OcrException($"Page {i + 1}: {ex.GetBaseException().Message}", ex); }
                             var r = results[i]!;
                             var notes = (r.Turn != 0 ? $", rotated {r.Turn}°" : "") + (r.SkewDegrees != 0 ? $", deskewed {r.SkewDegrees:0.0}°" : "");
-                            log?.Report($"Page {i + 1}: OCR done ({Interlocked.Increment(ref done)}/{todo.Count}{notes})");
+                            int finished = Interlocked.Increment(ref done);
+                            log?.Report($"Page {i + 1}: OCR done ({finished}/{todo.Count}{notes})");
+                            progress?.Report(new OcrProgress(pageCount, todo.Count, finished));
                             return engines;
                         },
                         engines => engines.Dispose());

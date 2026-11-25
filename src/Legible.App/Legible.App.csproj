@@ -9,7 +9,7 @@
  </PropertyGroup>
  <ItemGroup><PackageReference Include="Microsoft.WindowsAppSDK" Version="2.5.1" /><PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" /></ItemGroup>
  <ItemGroup><ProjectReference Include="..\Legible.Core\Legible.Core.csproj" /></ItemGroup>
- <ItemGroup><Content Include="Assets\Legible.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
+ <ItemGroup><Content Include="Assets\Legible.ico;Assets\Legible.png" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" /></ItemGroup>
  <Target Name="PublishWinUIResources" AfterTargets="Publish">
   <ItemGroup><WinUIResource Include="$(OutputPath)*.pri;$(OutputPath)*.xbf" /></ItemGroup>
   <Copy SourceFiles="@(WinUIResource)" DestinationFolder="$(PublishDir)" />
