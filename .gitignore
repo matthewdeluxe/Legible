@@ -11,3 +11,10 @@ obj/
 
 # Machine-specific shortcut
 *.lnk
+
+# macOS build output (rebuild with macOS/build-app.sh)
+macOS/.build/
+macOS/.swiftpm/
+macOS/build/
+macOS/dist/
+.DS_Store
