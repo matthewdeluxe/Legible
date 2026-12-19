@@ -108,7 +108,7 @@ cd Legible/macOS
 open dist/Legible.app
 ```
 
-`build-app.sh` compiles a release build, draws the icon, assembles `dist/Legible.app`, signs it ad hoc and builds the `legible` command-line tool next to it. `--dmg` also makes `dist/Legible-1.0.0.dmg`, a disk image with the app and an Applications shortcut for installing or sharing. The app is built for the Mac you build on (Apple silicon or Intel).
+`build-app.sh` compiles a release build, draws the icon, assembles `dist/Legible.app`, signs it ad hoc and builds the `legible` command-line tool next to it. `--dmg` also makes `dist/Legible-<version>.dmg`, a disk image with the app and an Applications shortcut for installing or sharing. The version is in `macOS/VERSION`. The build is universal, so the same app runs on Apple silicon and Intel Macs. Add `--native` to build only for the Mac you're on, which is faster.
 
 The app and disk image are not notarized. If macOS says Legible "can't be opened" on another Mac, Control-click the app and choose **Open**, or allow it under **System Settings › Privacy & Security**.
 
