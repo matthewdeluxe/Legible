@@ -132,6 +132,14 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    /// The next unused backup name (.bak, .bak2, .bak3, ...), so an earlier backup is never overwritten.
+    static string FreeBackupName(string path)
+    {
+        var backup = path + ".bak";
+        for (int n = 2; File.Exists(backup); n++) backup = path + ".bak" + n;
+        return backup;
+    }
+
     static Task<string[]> FindPdfs(string folder) => Task.Run(() => Directory
         .EnumerateFiles(folder, "*.pdf", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, MatchCasing = MatchCasing.CaseInsensitive })
         .Order(StringComparer.OrdinalIgnoreCase).ToArray());
@@ -331,7 +339,7 @@ public sealed partial class MainWindow : Window
                 var pages = new Progress<OcrProgress>(p => { item.Report(p); if (item.IsWorking) SetOverall(index, item.Fraction, pending.Count); });
                 var result = await PdfOcr.ProcessAsync(item.Path, temporary, options, log, token, pages);
                 if (!File.Exists(temporary) || new FileInfo(temporary).Length == 0) throw new IOException("No output PDF was produced.");
-                if (replace) File.Replace(temporary, output, keepBackup ? output + ".bak" : null);
+                if (replace) File.Replace(temporary, output, keepBackup ? FreeBackupName(output) : null);
                 else File.Move(temporary, output, overwrite: false);
                 item.Complete(output, result);
                 succeeded++;

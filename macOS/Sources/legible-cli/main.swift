@@ -66,8 +66,10 @@ guard FileManager.default.fileExists(atPath: input.path) else { fail("Input not 
 if input == output { fail("Output must be a different file from the input.", code: 2) }
 
 let isQuiet = quiet
+// Write to a hidden temporary file first so a failure or Ctrl+C never leaves a half-written output.
+let temporary = output.deletingLastPathComponent().appendingPathComponent(".legible-\(UUID().uuidString).pdf")
 let task = Task {
-    try await PdfOcr.process(input: input, output: output, options: options, log: { if !isQuiet { print($0) } })
+    try await PdfOcr.process(input: input, output: temporary, options: options, log: { if !isQuiet { print($0) } })
 }
 
 // Ctrl+C cancels cleanly; nothing is written.
@@ -79,11 +81,18 @@ interrupt.resume()
 Task {
     do {
         let result = try await task.value
+        if FileManager.default.fileExists(atPath: output.path) {
+            _ = try FileManager.default.replaceItemAt(output, withItemAt: temporary)
+        } else {
+            try FileManager.default.moveItem(at: temporary, to: output)
+        }
         if !quiet { print("Saved \(output.path): \(result.ocrPages) of \(result.pageCount) page(s) OCR'd") }
         exit(0)
     } catch is CancellationError {
+        try? FileManager.default.removeItem(at: temporary)
         fail("Cancelled.", code: 130)
     } catch {
+        try? FileManager.default.removeItem(at: temporary)
         fail("Error: \(error.localizedDescription)", code: 1)
     }
 }

@@ -44,13 +44,14 @@ public enum PdfOcr {
         var todo: [Int] = []
         var rasterize = Set<Int>()
         var skipped = 0
+        let scanDocument = CGPDFDocument(input as CFURL) // opened once, not once per page
         for i in 0..<pageCount {
             let hasText = !(doc.page(at: i)?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             switch options.mode {
             case .strict where hasText:
                 throw OcrError("Page \(i + 1) already contains text (strict mode).")
             case .redo where hasText:
-                if let page = Renderer.page(input, i), TextScan.hasOnlyInvisibleText(page) {
+                if let page = Renderer.page(in: scanDocument, i), TextScan.hasOnlyInvisibleText(page) {
                     log("Page \(i + 1): replacing an earlier OCR text layer")
                     todo.append(i); rasterize.insert(i)
                 } else {
@@ -67,49 +68,59 @@ public enum PdfOcr {
         log("\(pageCount) page(s): \(todo.count) to OCR" + (skipped > 0 ? ", \(skipped) skipped (already have text)" : ""))
         progress(OcrProgress(pageCount: pageCount, pagesToOcr: todo.count, pagesDone: 0))
 
-        // OCR pages in parallel, at most `jobs` at a time.
-        var results: [Int: PageResult] = [:]
-        try await withThrowingTaskGroup(of: (Int, PageResult).self) { group in
-            var queue = todo.makeIterator()
-            var done = 0
-            func startNext() -> Bool {
-                guard let i = queue.next() else { return false }
-                let raster = rasterize.contains(i)
-                group.addTask {
-                    try Task.checkCancellation()
-                    do { return (i, try PageOcr.run(input, index: i, options: options, rasterize: raster)) }
-                    catch let error as CancellationError { throw error }
-                    catch { throw OcrError("Page \(i + 1): \(error.localizedDescription)") }
+        // OCR pages in parallel. Each worker opens the PDF once and takes pages from a shared queue, so a
+        // long document isn't re-parsed for every page. Results are applied as they arrive instead of
+        // being held until the end.
+        let queue = PageQueue(todo)
+        let rasterizePages = rasterize, pagesToOcr = todo.count // let copies: the worker closures are @Sendable
+        let (results, deliver) = AsyncThrowingStream.makeStream(of: (Int, PageResult).self)
+        let workers = Task {
+            do {
+                try await withThrowingTaskGroup(of: Void.self) { group in
+                    for _ in 0..<max(1, min(options.jobs, pagesToOcr)) {
+                        group.addTask {
+                            guard let source = CGPDFDocument(input as CFURL) else { throw OcrError("Couldn't read the PDF.") }
+                            if source.isEncrypted && !source.isUnlocked { _ = source.unlockWithPassword("") }
+                            while let i = queue.next() {
+                                try Task.checkCancellation()
+                                do {
+                                    let result = try await PageOcr.run(source, index: i, options: options, rasterize: rasterizePages.contains(i))
+                                    deliver.yield((i, result))
+                                } catch let error as CancellationError { throw error }
+                                catch { throw OcrError("Page \(i + 1): \(error.localizedDescription)") }
+                            }
+                        }
+                    }
+                    try await group.waitForAll()
                 }
-                return true
+                deliver.finish()
+            } catch {
+                deliver.finish(throwing: error)
             }
-            for _ in 0..<max(1, options.jobs) where startNext() {}
-            while let (i, result) = try await group.next() {
-                results[i] = result
+        }
+
+        defer { workers.cancel() } // stops the workers if applying a result fails
+        var rotated = 0
+        var done = 0
+        try await withTaskCancellationHandler {
+            for try await (i, result) in results {
+                guard let page = doc.page(at: i) as? OCRPage else { throw OcrError("Page \(i + 1): the page could not be updated.") }
+                if let image = result.image {
+                    page.replace(with: image, size: result.pageSize)
+                } else if result.turn != 0 {
+                    page.rotation = result.rotation
+                }
+                if result.turn != 0 { rotated += 1 }
+                page.setWords(result.words)
                 done += 1
                 var notes = ""
                 if result.turn != 0 { notes += ", rotated \(result.turn)°" }
                 if result.straightened != 0 { notes += String(format: ", deskewed %.1f°", result.straightened) }
                 log("Page \(i + 1): OCR done (\(done)/\(todo.count)\(notes))")
                 progress(OcrProgress(pageCount: pageCount, pagesToOcr: todo.count, pagesDone: done))
-                _ = startNext()
             }
-        }
-
-        var rotated = 0
-        for i in todo {
-            try Task.checkCancellation()
-            guard let result = results[i], let page = doc.page(at: i) as? OCRPage else {
-                throw OcrError("Page \(i + 1): the page could not be updated.")
-            }
-            if let image = result.image {
-                page.replace(with: image, size: result.pageSize)
-            } else if result.turn != 0 {
-                page.rotation = result.rotation
-            }
-            if result.turn != 0 { rotated += 1 }
-            page.setWords(result.words)
-        }
+        } onCancel: { workers.cancel() }
+        guard done == todo.count else { throw OcrError("Some pages were not processed.") }
 
         try Task.checkCancellation()
         var attributes = doc.documentAttributes ?? [:]
@@ -135,6 +146,14 @@ struct PlacedWord: @unchecked Sendable {
     let origin: CGPoint
     let angle: CGFloat
     let horizontalScale: CGFloat
+}
+
+/// Hands out page indexes to the workers, one at a time.
+final class PageQueue: @unchecked Sendable {
+    private let lock = NSLock()
+    private var pages: [Int]
+    init(_ pages: [Int]) { self.pages = pages.reversed() }
+    func next() -> Int? { lock.lock(); defer { lock.unlock() }; return pages.popLast() }
 }
 
 struct PageResult: @unchecked Sendable {
@@ -201,8 +220,9 @@ final class OCRPage: PDFPage {
 // MARK: - Rendering
 
 enum Renderer {
-    static func page(_ url: URL, _ index: Int) -> CGPDFPage? {
-        guard let doc = CGPDFDocument(url as CFURL) else { return nil }
+    /// A page of an already opened document. Callers open the document once, not once per page.
+    static func page(in doc: CGPDFDocument?, _ index: Int) -> CGPDFPage? {
+        guard let doc else { return nil }
         if doc.isEncrypted && !doc.isUnlocked { _ = doc.unlockWithPassword("") }
         return doc.page(at: index + 1)
     }
@@ -287,14 +307,14 @@ enum PageOcr {
     /// A quadrilateral in displayed points: bottom-left, bottom-right, top-left.
     struct Quad { var bl, br, tl: CGPoint }
 
-    static func run(_ url: URL, index: Int, options: OcrOptions, rasterize: Bool) throws -> PageResult {
-        guard let page = Renderer.page(url, index) else { throw OcrError("Couldn't read the page.") }
+    static func run(_ source: CGPDFDocument, index: Int, options: OcrOptions, rasterize: Bool) async throws -> PageResult {
+        guard let page = Renderer.page(in: source, index) else { throw OcrError("Couldn't read the page.") }
         let crop = page.getBoxRect(.cropBox)
         // The rotation the page is rendered and recognized at.
         var rendered = Renderer.normalize(Int(page.rotationAngle))
         var (image, scale) = try Renderer.render(page, rotation: rendered, dpi: options.dpi, gray: !rasterize)
         try Task.checkCancellation()
-        var lines = try recognize(image, scale: scale, languages: options.languages)
+        var lines = try await recognize(image, scale: scale, languages: options.languages)
         try Task.checkCancellation()
 
         // Vision reads text in any orientation, so the direction of the lines tells which way is up.
@@ -306,7 +326,7 @@ enum PageOcr {
                 rendered = Renderer.normalize(rendered + turn)
                 (image, scale) = try Renderer.render(page, rotation: rendered, dpi: options.dpi, gray: false)
                 try Task.checkCancellation()
-                lines = try recognize(image, scale: scale, languages: options.languages)
+                lines = try await recognize(image, scale: scale, languages: options.languages)
                 try Task.checkCancellation()
             }
         }
@@ -338,12 +358,17 @@ enum PageOcr {
 
     struct Line { var quad: Quad; var words: [(String, Quad)]; var letters: Int }
 
-    static func recognize(_ image: CGImage, scale: CGFloat, languages: [String]) throws -> [Line] {
+    static func recognize(_ image: CGImage, scale: CGFloat, languages: [String]) async throws -> [Line] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = true
         if languages.isEmpty { request.automaticallyDetectsLanguage = true } else { request.recognitionLanguages = languages }
-        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        // Vision can't be interrupted from outside, so cancel the request itself; otherwise Cancel
+        // waits for a very large page to finish.
+        try withTaskCancellationHandler {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        } onCancel: { request.cancel() }
+        try Task.checkCancellation()
 
         let w = CGFloat(image.width) / scale, h = CGFloat(image.height) / scale
         func point(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * w, y: p.y * h) }
