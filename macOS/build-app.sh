@@ -1,12 +1,14 @@
 #!/bin/bash
 # Builds Legible.app (and the `legible` command-line tool) into macOS/dist/, ad-hoc signed.
+# The version comes from the VERSION file next to this script.
 # Usage: ./build-app.sh [--dmg]
 #   --dmg   also make dist/Legible-<version>.dmg, an unsigned disk image for sharing
 # Needs the Xcode Command Line Tools (xcode-select --install) or Xcode, on macOS 14 or later.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION="1.0.0"
+VERSION="$(tr -d '[:space:]' < VERSION)"
+[[ -n "$VERSION" ]] || { echo "VERSION is empty." >&2; exit 1; }
 BUNDLE_ID="com.matthewdeluxe.Legible"
 DIST="dist"
 APP="$DIST/Legible.app"

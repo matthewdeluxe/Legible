@@ -108,7 +108,7 @@ cd Legible/macOS
 open dist/Legible.app
 ```
 
-`build-app.sh` compiles a release build, draws the icon, assembles `dist/Legible.app`, signs it ad hoc and builds the `legible` command-line tool next to it. `--dmg` also makes `dist/Legible-1.0.0.dmg`, a disk image with the app and an Applications shortcut for installing or sharing. The app is built for the Mac you build on (Apple silicon or Intel).
+`build-app.sh` compiles a release build, draws the icon, assembles `dist/Legible.app`, signs it ad hoc and builds the `legible` command-line tool next to it. `--dmg` also makes `dist/Legible-<version>.dmg`, a disk image with the app and an Applications shortcut for installing or sharing. The version is in `macOS/VERSION`. The app is built for the Mac you build on (Apple silicon or Intel).
 
 The app and disk image are not notarized. If macOS says Legible "can't be opened" on another Mac, Control-click the app and choose **Open**, or allow it under **System Settings › Privacy & Security**.
 
@@ -144,6 +144,7 @@ Each page that needs OCR is rendered with Core Graphics and read with Apple's Vi
 | `macOS/Sources/LegibleCore/` | The OCR engine, built on Vision, PDFKit and Core Graphics. |
 | `macOS/Sources/legible-cli/` | A command-line front end to the same engine. |
 | `macOS/Scripts/make-icon.swift` | Draws the app icon. |
+| `macOS/Scripts/check.sh` | Runs sample PDFs through the CLI in every mode and checks the output. |
 | `macOS/build-app.sh` | Builds and signs `Legible.app`, the `legible` tool and, with `--dmg`, a disk image. |
 
 ### Command line
@@ -163,6 +164,8 @@ The options and exit codes match the Windows tool, except:
 | `--list-languages` | Print the languages this Mac can recognize. |
 
 There is no `--tessdata` option, because there's no OCR data to point to.
+
+To check a build, put some sample PDFs (skewed, sideways, upside-down, rotated, mixed text and scans) in a folder and run `Scripts/check.sh <folder>` from `macOS/`. It runs each file in all four modes, checks the results with `qpdf --check` and reports any failure. You still need to open a few results to confirm the text lines up with the scan.
 
 ### Troubleshooting
 
@@ -193,7 +196,7 @@ Both apps offer the same choices for pages that already have text:
 
 - Each file is written to a temporary file first and moved into place only after it succeeds. Failed or cancelled files leave originals untouched.
 - Existing output files and duplicate output names are rejected rather than overwritten.
-- Replace mode asks for confirmation on every batch and keeps a `.pdf.bak` copy of each original by default. It is always off when the app starts.
+- Replace mode asks for confirmation on every batch and keeps a `.pdf.bak` copy of each original by default. If a `.bak` already exists, the new backup is named `.bak2`, `.bak3` and so on, so an earlier backup is never overwritten. It is always off when the app starts.
 - Force OCR changes a document more than the other modes. Try new settings on copies first.
 - On Windows, settings are stored in `%LOCALAPPDATA%\Legible\settings.json`. Settings from the earlier OCRmyPDF front end are picked up on first run. On macOS, settings are in the app's preferences (`com.matthewdeluxe.Legible`).
 
