@@ -4,6 +4,8 @@
 
 Make scanned PDFs searchable on Windows and macOS. Queue PDFs or whole folders, and get back PDFs with an invisible text layer you can search, select and copy. Everything runs locally; nothing is uploaded anywhere.
 
+Product page: [apps.mjsparadigm.com/legible](https://apps.mjsparadigm.com/legible/)
+
 ![Legible with five scanned PDFs processed, showing the queue on the left and output and OCR settings on the right](docs/screenshot.png)
 
 There are two apps with the same features:
