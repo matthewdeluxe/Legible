@@ -340,8 +340,13 @@ final class AppModel: ObservableObject {
                 try Task.checkCancellation()
 
                 if choice == .replace {
-                    let backup = item.url.deletingLastPathComponent().appendingPathComponent(item.name + ".bak")
-                    if keepBackup && fm.fileExists(atPath: backup.path) { try fm.removeItem(at: backup) }
+                    // Never delete an earlier backup: take the next free name (.bak, .bak2, .bak3, ...).
+                    var backup = item.url.deletingLastPathComponent().appendingPathComponent(item.name + ".bak")
+                    var n = 2
+                    while keepBackup && fm.fileExists(atPath: backup.path) {
+                        backup = item.url.deletingLastPathComponent().appendingPathComponent(item.name + ".bak\(n)")
+                        n += 1
+                    }
                     _ = try fm.replaceItemAt(item.url, withItemAt: temp,
                                              backupItemName: keepBackup ? backup.lastPathComponent : nil,
                                              options: keepBackup ? [.withoutDeletingBackupItem] : [])
